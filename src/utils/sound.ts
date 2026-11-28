@@ -3,23 +3,85 @@
 
 class SoundSynthesizer {
   private ctx: AudioContext | null = null;
+  private idleTimer: number | null = null;
   public enabled: boolean = true;
 
   constructor() {
     // Lazy audio context initialization on first user interaction
   }
 
+  /**
+   * Returns a usable context, resuming it if the browser suspended it.
+   *
+   * The context is deliberately kept suspended while nothing is playing.
+   * WebKitGTK (the Tauri webview on Linux) keeps a real-time audio render
+   * thread spinning for as long as a context is `running`, even when the graph
+   * is empty. Leaving it running for days burns CPU and makes scheduled sounds
+   * drift/lag, so every sound re-arms a short idle suspend below.
+   */
   private getContext(): AudioContext | null {
-    if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
+    if (typeof window === 'undefined') return null;
+
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      try {
         this.ctx = new AudioCtx();
+      } catch {
+        return null;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+
+    if (this.ctx.state === 'suspended') {
+      // Fire-and-forget: scheduling works while suspended and starts on resume.
+      void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  /** Suspend the context once the last scheduled voice has finished. */
+  private scheduleIdleSuspend(secondsFromNow: number) {
+    if (typeof window === 'undefined') return;
+    if (this.idleTimer !== null) window.clearTimeout(this.idleTimer);
+    const delay = Math.max(0, secondsFromNow * 1000) + 1000;
+    this.idleTimer = window.setTimeout(() => {
+      this.idleTimer = null;
+      const ctx = this.ctx;
+      if (ctx && ctx.state === 'running') {
+        void ctx.suspend().catch(() => {});
+      }
+    }, delay);
+  }
+
+  /** Stop rendering immediately (window hidden/minimized). */
+  suspend() {
+    if (typeof window !== 'undefined' && this.idleTimer !== null) {
+      window.clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+    const ctx = this.ctx;
+    if (ctx && ctx.state === 'running') {
+      void ctx.suspend().catch(() => {});
+    }
+  }
+
+  /** Release the audio device entirely (app closing). */
+  dispose() {
+    this.suspend();
+    const ctx = this.ctx;
+    this.ctx = null;
+    if (ctx && ctx.state !== 'closed') {
+      void ctx.close().catch(() => {});
+    }
+  }
+
+  private release(osc: OscillatorNode, gain: GainNode) {
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
   }
 
   // Play mechanical roulette/dice spinning ticks
@@ -44,6 +106,8 @@ class SoundSynthesizer {
 
       osc.start();
       osc.stop(ctx.currentTime + 0.05);
+      this.release(osc, gain);
+      this.scheduleIdleSuspend(0.05);
     } catch {
       // Audio playback safety
     }
@@ -71,6 +135,8 @@ class SoundSynthesizer {
 
       osc.start();
       osc.stop(ctx.currentTime + 0.15);
+      this.release(osc, gain);
+      this.scheduleIdleSuspend(0.15);
     } catch {
       // Audio playback safety
     }
@@ -84,6 +150,7 @@ class SoundSynthesizer {
 
     try {
       const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6 (Major triad)
+      let endTime = 0;
       notes.forEach((freq, index) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -100,7 +167,10 @@ class SoundSynthesizer {
 
         osc.start(ctx.currentTime + index * 0.07);
         osc.stop(ctx.currentTime + index * 0.07 + 0.4);
+        this.release(osc, gain);
+        endTime = index * 0.07 + 0.4;
       });
+      this.scheduleIdleSuspend(endTime);
     } catch {
       // Audio playback safety
     }
@@ -128,6 +198,8 @@ class SoundSynthesizer {
 
       osc.start();
       osc.stop(ctx.currentTime + 0.13);
+      this.release(osc, gain);
+      this.scheduleIdleSuspend(0.13);
     } catch {
       // Audio playback safety
     }
@@ -155,6 +227,8 @@ class SoundSynthesizer {
 
       osc.start();
       osc.stop(ctx.currentTime + 0.08);
+      this.release(osc, gain);
+      this.scheduleIdleSuspend(0.08);
     } catch {
       // Audio playback safety
     }
@@ -168,6 +242,7 @@ class SoundSynthesizer {
 
     try {
       const frequencies = [587.33, 880.00]; // D5 and A5
+      let endTime = 0;
       frequencies.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -184,7 +259,10 @@ class SoundSynthesizer {
 
         osc.start(ctx.currentTime + idx * 0.15);
         osc.stop(ctx.currentTime + idx * 0.15 + 1.3);
+        this.release(osc, gain);
+        endTime = idx * 0.15 + 1.3;
       });
+      this.scheduleIdleSuspend(endTime);
     } catch {
       // Audio playback safety
     }
@@ -212,6 +290,8 @@ class SoundSynthesizer {
 
       osc.start();
       osc.stop(ctx.currentTime + 0.03);
+      this.release(osc, gain);
+      this.scheduleIdleSuspend(0.03);
     } catch {
       // Audio playback safety
     }
@@ -219,3 +299,19 @@ class SoundSynthesizer {
 }
 
 export const soundManager = new SoundSynthesizer();
+
+// Stop the WebKit audio render thread when the window is not visible and
+// release the device when the webview goes away. Without this the context
+// stays `running` forever, burning CPU and drifting out of sync.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      soundManager.suspend();
+    }
+  });
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => soundManager.dispose());
+  window.addEventListener('beforeunload', () => soundManager.dispose());
+}

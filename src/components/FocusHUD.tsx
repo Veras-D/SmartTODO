@@ -26,9 +26,10 @@ import { PomodoroTimer } from './PomodoroTimer';
 
 interface FocusHUDProps {
   onOpenTasksTab: () => void;
+  isVisible?: boolean;
 }
 
-export const FocusHUD: React.FC<FocusHUDProps> = ({ onOpenTasksTab }) => {
+export const FocusHUD: React.FC<FocusHUDProps> = ({ onOpenTasksTab, isVisible = true }) => {
   const { 
     activeTask, 
     rollRandomTask, 
@@ -138,8 +139,9 @@ export const FocusHUD: React.FC<FocusHUDProps> = ({ onOpenTasksTab }) => {
     return () => clearTimeout(timer);
   }, [taskNotes, activeTask?.id, activeTask?.title, activeTask?.notes, createOrUpdateTask]);
 
-  // Keyboard shortcuts: Space to roll, Enter to complete
+  // Keyboard shortcuts: Space to roll, Enter to complete (only while visible)
   useEffect(() => {
+    if (!isVisible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
         return;
@@ -154,7 +156,7 @@ export const FocusHUD: React.FC<FocusHUDProps> = ({ onOpenTasksTab }) => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeTask, isRolling, unblockedReadyTasks.length, rollRandomTask, completeActiveTask]);
+  }, [activeTask, isRolling, unblockedReadyTasks.length, rollRandomTask, completeActiveTask, isVisible]);
 
   // Reset skip options on task change
   useEffect(() => {
@@ -191,6 +193,9 @@ export const FocusHUD: React.FC<FocusHUDProps> = ({ onOpenTasksTab }) => {
     startTaskDirectly(task.id);
     setInlineTaskTitle('');
   };
+
+  // Hidden views stay mounted so local UI state survives, but skip the heavy tree.
+  if (!isVisible) return null;
 
   return (
     <div className="max-w-2xl mx-auto py-12 px-4 flex flex-col items-center justify-center min-h-[calc(100vh-140px)]">

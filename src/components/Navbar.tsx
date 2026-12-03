@@ -11,7 +11,7 @@ import {
   CheckCircle2,
   FolderKanban
 } from 'lucide-react';
-import { useTaskContext } from '../context/TaskContext';
+import { useTaskContext, useTimerContext } from '../context/TaskContext';
 
 interface NavbarProps {
   currentTab: 'focus' | 'tasks' | 'projects';
@@ -35,10 +35,10 @@ export const Navbar: React.FC<NavbarProps> = ({
     unblockedReadyTasks,
     inProgressTasks,
     tasks,
-    projects,
-    timerIsRunning,
-    timerSecondsLeft
+    projects
   } = useTaskContext();
+
+  const { timerIsRunning, timerSecondsLeft } = useTimerContext();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);

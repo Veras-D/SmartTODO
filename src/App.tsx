@@ -100,7 +100,7 @@ const MainLayout: React.FC = () => {
       {/* Main Focus, Tasks, or Projects view */}
       <main className="flex-1 pb-12">
         <div className={currentTab === 'focus' ? 'block' : 'hidden'}>
-          <FocusHUD onOpenTasksTab={handleOpenTasksTab} />
+          <FocusHUD isVisible={currentTab === 'focus'} onOpenTasksTab={handleOpenTasksTab} />
         </div>
         <div className={currentTab === 'tasks' ? 'block' : 'hidden'}>
           <TasksView 
@@ -115,6 +115,7 @@ const MainLayout: React.FC = () => {
             onSelectTaskForFocus={() => handleTabChange('focus')} 
             onOpenCreateProject={() => setIsCreateProjectOpen(true)}
             directOpenProjectId={directOpenProjectId}
+            isVisible={currentTab === 'projects'}
           />
         </div>
       </main>

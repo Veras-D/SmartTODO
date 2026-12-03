@@ -45,7 +45,10 @@ class SoundSynthesizer {
   private scheduleIdleSuspend(secondsFromNow: number) {
     if (typeof window === 'undefined') return;
     if (this.idleTimer !== null) window.clearTimeout(this.idleTimer);
-    const delay = Math.max(0, secondsFromNow * 1000) + 1000;
+    // Keep the context warm for a while during active use so each click does not
+    // pay the cost of spinning the audio device back up. It still stops the
+    // 24/7 silent rendering that used to burn CPU for days.
+    const delay = Math.max(0, secondsFromNow * 1000) + 15000;
     this.idleTimer = window.setTimeout(() => {
       this.idleTimer = null;
       const ctx = this.ctx;

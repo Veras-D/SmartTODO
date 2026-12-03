@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   FolderKanban, 
@@ -33,6 +33,7 @@ interface ProjectsViewProps {
   projectsNavKey?: number;
   onOpenCreateProject?: () => void;
   directOpenProjectId?: string | null;
+  isVisible?: boolean;
 }
 
 interface ConfirmDialogState {
@@ -47,7 +48,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   onSelectTaskForFocus, 
   projectsNavKey,
   onOpenCreateProject,
-  directOpenProjectId
+  directOpenProjectId,
+  isVisible = true
 }) => {
   const {
     projects,
@@ -238,16 +240,28 @@ const DURATION_OPTIONS: SelectOption[] = [
 
   const activeProject = selectedProjectId ? (projects.find(p => p.id === selectedProjectId) || null) : null;
 
+  // Index tasks once so resolving a project's ordered taskIds is O(ids) instead
+  // of O(ids × allTasks) on every render.
+  const tasksById = useMemo(() => {
+    const map = new Map<string, Task>();
+    for (const task of tasks) map.set(task.id, task);
+    return map;
+  }, [tasks]);
+
   // Resolve tasks in project according to the project's taskIds order
   const projectTasks: Task[] = activeProject
     ? activeProject.taskIds
-        .map(id => tasks.find(t => t.id === id))
+        .map(id => tasksById.get(id))
         .filter((t): t is Task => !!t)
     : [];
 
   // Available tasks to link (tasks not in this project, excluding cold storage & completed)
+  const projectTaskIdSet = useMemo(
+    () => new Set(activeProject?.taskIds ?? []),
+    [activeProject]
+  );
   const availableTasksToLink = activeProject
-    ? tasks.filter(t => !activeProject.taskIds.includes(t.id) && t.status !== 'completed' && t.status !== 'cold_storage')
+    ? tasks.filter(t => !projectTaskIdSet.has(t.id) && t.status !== 'completed' && t.status !== 'cold_storage')
     : [];
 
   // Matching existing tasks based on search query
@@ -497,6 +511,9 @@ const DURATION_OPTIONS: SelectOption[] = [
     );
   };
 
+  // Hidden views stay mounted so local UI state survives, but skip the heavy tree.
+  if (!isVisible) return null;
+
   // =========================================================================
   // VIEW 1: PROJECTS OVERVIEW (No project selected -> Only Projects, NO tasks)
   // =========================================================================
@@ -625,7 +642,7 @@ const DURATION_OPTIONS: SelectOption[] = [
             {projects.map(project => {
               // Project tasks calculation
               const pTasks = project.taskIds
-                .map(id => tasks.find(t => t.id === id))
+                .map(id => tasksById.get(id))
                 .filter((t): t is Task => !!t);
               const totalTasksCount = pTasks.length;
               const pCompletedCount = pTasks.filter(t => t.status === 'completed').length;

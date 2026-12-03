@@ -25,7 +25,7 @@ import {
   Check
 } from 'lucide-react';
 import { useTaskContext } from '../context/TaskContext';
-import { Task, EnergyLevel, TaskImportance, GTDContext, Blocker, RecurrenceInterval } from '../types/task';
+import { Task, Project, EnergyLevel, TaskImportance, GTDContext, Blocker, RecurrenceInterval } from '../types/task';
 import { generateId } from '../utils/storage';
 import { getEligibleBlockerCandidates } from '../utils/taskDependencies';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -75,6 +75,27 @@ export const TasksView: React.FC<TasksViewProps> = ({
   // Project tasks live inside their project page. The Tasks tab is the general
   // list, so "All" hides them; picking a project chip shows that project only.
   const projectIds = useMemo(() => new Set(projects.map(p => p.id)), [projects]);
+  const projectsById = useMemo(() => {
+    const map = new Map<string, Project>();
+    for (const project of projects) map.set(project.id, project);
+    return map;
+  }, [projects]);
+
+  // Precompute "which tasks does each task block" once per data change instead
+  // of rescanning the whole task list for every rendered card (that was O(n²)
+  // and got slower the more tasks accumulated).
+  const tasksBlockedByMap = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    for (const task of tasks) {
+      for (const blocker of task.blockers) {
+        if (blocker.resolved || !blocker.blockedByTaskId) continue;
+        const list = map.get(blocker.blockedByTaskId);
+        if (list) list.push(task);
+        else map.set(blocker.blockedByTaskId, [task]);
+      }
+    }
+    return map;
+  }, [tasks]);
   const scopedTasks = useMemo(() => {
     if (selectedProjectFilter === 'all') {
       return tasks.filter(t => !t.projectId || !projectIds.has(t.projectId));
@@ -273,6 +294,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
     if (activeTab === 'done') return t.status === 'completed';
     return true; // all
   });
+
+  // Hidden views stay mounted (so their local state survives tab switches) but
+  // skip rendering their heavy task card trees.
+  if (!isVisible) return null;
 
   if (isRefining) {
     return (
@@ -473,8 +498,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
         ) : (
           filteredTasks.map(task => {
             const isClarifying = clarifyingTaskId === task.id;
-            const eligibleCandidates = getEligibleBlockerCandidates(task, tasks);
-            const tasksBlockedByThis = tasks.filter(t => t.blockers.some(b => !b.resolved && b.blockedByTaskId === task.id));
+            const eligibleCandidates = isClarifying
+              ? getEligibleBlockerCandidates(task, tasks)
+              : [];
+            const tasksBlockedByThis = tasksBlockedByMap.get(task.id) ?? [];
 
             return (
               <div
@@ -513,7 +540,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         </span>
                       )}
                       {task.projectId && (() => {
-                        const project = projects.find(p => p.id === task.projectId);
+                        const project = projectsById.get(task.projectId);
                         if (!project) return null;
                         return (
                           <span className="text-[10px] font-medium text-indigo-300 bg-indigo-950/50 px-2 py-0.5 rounded-md border border-indigo-900/50 flex items-center gap-1 shadow-sm">

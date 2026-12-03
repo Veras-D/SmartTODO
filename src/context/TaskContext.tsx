@@ -58,17 +58,6 @@ interface TaskContextType {
   removeTaskFromProject: (projectId: string, taskId: string) => void;
   createAndAddTaskToProject: (projectId: string, title: string) => Task;
 
-  // Pomodoro Timer State & Actions
-  timerSecondsLeft: number;
-  timerTargetDuration: number;
-  timerIsRunning: boolean;
-  timerMode: 'focus' | 'break';
-  timerIsFinished: boolean;
-  toggleTimer: () => void;
-  resetTimer: () => void;
-  addTimerMinutes: (mins: number) => void;
-  setTimerPreset: (mins: number, mode?: 'focus' | 'break') => void;
-
   // Filtered queries
   unblockedReadyTasks: Task[];
   unblockedInboxTasks: Task[];
@@ -79,7 +68,23 @@ interface TaskContextType {
   coldStorageTasks: Task[];
 }
 
+// The Pomodoro timer ticks once per second while it is running. Keeping it in
+// its own context means a tick only re-renders the timer UI (navbar badge and
+// the Pomodoro panel) instead of every task card and project view in the app.
+interface TimerContextType {
+  timerSecondsLeft: number;
+  timerTargetDuration: number;
+  timerIsRunning: boolean;
+  timerMode: 'focus' | 'break';
+  timerIsFinished: boolean;
+  toggleTimer: () => void;
+  resetTimer: () => void;
+  addTimerMinutes: (mins: number) => void;
+  setTimerPreset: (mins: number, mode?: 'focus' | 'break') => void;
+}
+
 const TaskContext = createContext<TaskContextType | undefined>(undefined);
+const TimerContext = createContext<TimerContextType | undefined>(undefined);
 
 /** Snapshot of the app data taken right before an undoable action. */
 interface HistoryEntry {
@@ -187,9 +192,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const toggleSound = () => {
+  const toggleSound = useCallback(() => {
     setSoundEnabled(prev => !prev);
-  };
+  }, []);
 
   // Pomodoro Timer state (persists across app tabs & browser backgrounding)
   const [timerTargetDuration, setTimerTargetDuration] = useState<number>(25 * 60);
@@ -909,63 +914,121 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return idsToArchive.length;
   }, [activeTask, pushHistory, tasks]);
 
+  const taskValue = useMemo<TaskContextType>(() => ({
+    tasks,
+    activeTask,
+    filter,
+    setFilter,
+    soundEnabled,
+    toggleSound,
+    isRolling,
+    rollRandomTask,
+    startTaskDirectly,
+    continueTaskLater,
+    resumeTask,
+    moveToReadyPool,
+    moveToInbox,
+    completeActiveTask,
+    handleCantDo,
+    activateFrictionBuster,
+    toggleMicroStep,
+    addQuickTask,
+    createOrUpdateTask,
+    deleteTask,
+    restoreFromColdStorage,
+    declareBankruptcy,
+    undo,
+    redo,
+    canUndo: undoStack.length > 0,
+    canRedo: redoStack.length > 0,
+    lastAction,
+    projects,
+    createProject,
+    updateProject,
+    deleteProject,
+    reorderProjectTasks,
+    addTaskToProject,
+    removeTaskFromProject,
+    createAndAddTaskToProject,
+    unblockedReadyTasks,
+    unblockedInboxTasks,
+    readyTasks,
+    inProgressTasks,
+    inboxTasks,
+    completedTodayCount,
+    coldStorageTasks
+  }), [
+    tasks,
+    activeTask,
+    filter,
+    setFilter,
+    soundEnabled,
+    toggleSound,
+    isRolling,
+    rollRandomTask,
+    startTaskDirectly,
+    continueTaskLater,
+    resumeTask,
+    moveToReadyPool,
+    moveToInbox,
+    completeActiveTask,
+    handleCantDo,
+    activateFrictionBuster,
+    toggleMicroStep,
+    addQuickTask,
+    createOrUpdateTask,
+    deleteTask,
+    restoreFromColdStorage,
+    declareBankruptcy,
+    undo,
+    redo,
+    undoStack.length,
+    redoStack.length,
+    lastAction,
+    projects,
+    createProject,
+    updateProject,
+    deleteProject,
+    reorderProjectTasks,
+    addTaskToProject,
+    removeTaskFromProject,
+    createAndAddTaskToProject,
+    unblockedReadyTasks,
+    unblockedInboxTasks,
+    readyTasks,
+    inProgressTasks,
+    inboxTasks,
+    completedTodayCount,
+    coldStorageTasks
+  ]);
+
+  const timerValue = useMemo<TimerContextType>(() => ({
+    timerSecondsLeft,
+    timerTargetDuration,
+    timerIsRunning,
+    timerMode,
+    timerIsFinished,
+    toggleTimer,
+    resetTimer,
+    addTimerMinutes,
+    setTimerPreset
+  }), [
+    timerSecondsLeft,
+    timerTargetDuration,
+    timerIsRunning,
+    timerMode,
+    timerIsFinished,
+    toggleTimer,
+    resetTimer,
+    addTimerMinutes,
+    setTimerPreset
+  ]);
+
   return (
-    <TaskContext.Provider
-      value={{
-        tasks,
-        activeTask,
-        filter,
-        setFilter,
-        soundEnabled,
-        toggleSound,
-        isRolling,
-        rollRandomTask,
-        startTaskDirectly,
-        continueTaskLater,
-        resumeTask,
-        moveToReadyPool,
-        moveToInbox,
-        completeActiveTask,
-        handleCantDo,
-        activateFrictionBuster,
-        toggleMicroStep,
-        addQuickTask,
-        createOrUpdateTask,
-        deleteTask,
-        restoreFromColdStorage,
-        declareBankruptcy,
-        undo,
-        redo,
-        canUndo: undoStack.length > 0,
-        canRedo: redoStack.length > 0,
-        lastAction,
-        projects,
-        createProject,
-        updateProject,
-        deleteProject,
-        reorderProjectTasks,
-        addTaskToProject,
-        removeTaskFromProject,
-        createAndAddTaskToProject,
-        unblockedReadyTasks,
-        unblockedInboxTasks,
-        readyTasks,
-        inProgressTasks,
-        inboxTasks,
-        completedTodayCount,
-        coldStorageTasks,
-        timerSecondsLeft,
-        timerTargetDuration,
-        timerIsRunning,
-        timerMode,
-        timerIsFinished,
-        toggleTimer,
-        resetTimer,
-        addTimerMinutes,
-        setTimerPreset
-      }}
-    >
-      {children}
+    <TaskContext.Provider value={taskValue}>
+      <TimerContext.Provider value={timerValue}>
+        {children}
+      </TimerContext.Provider>
     </TaskContext.Provider>
   );
 };
@@ -974,6 +1037,14 @@ export const useTaskContext = () => {
   const context = useContext(TaskContext);
   if (!context) {
     throw new Error('useTaskContext must be used within a TaskProvider');
+  }
+  return context;
+};
+
+export const useTimerContext = () => {
+  const context = useContext(TimerContext);
+  if (!context) {
+    throw new Error('useTimerContext must be used within a TaskProvider');
   }
   return context;
 };

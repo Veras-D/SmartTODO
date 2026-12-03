@@ -10,7 +10,7 @@ import {
   ChevronUp,
   Sparkles
 } from 'lucide-react';
-import { useTaskContext } from '../context/TaskContext';
+import { useTimerContext } from '../context/TaskContext';
 
 export const PomodoroTimer: React.FC = () => {
   const {
@@ -23,7 +23,7 @@ export const PomodoroTimer: React.FC = () => {
     resetTimer,
     addTimerMinutes,
     setTimerPreset
-  } = useTaskContext();
+  } = useTimerContext();
 
   const [isMinimized, setIsMinimized] = useState<boolean>(false);
 

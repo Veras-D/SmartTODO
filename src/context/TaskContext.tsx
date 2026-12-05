@@ -15,6 +15,20 @@ import {
 import { soundManager } from '../utils/sound';
 import { unblockDependentTasks } from '../utils/taskDependencies';
 
+/**
+ * Run a non-critical side effect only after the browser has actually painted the
+ * state change. On WebKitGTK creating/resuming an AudioContext or starting a
+ * full-window confetti canvas can block for a long time; if that happens in the
+ * click's task the UI appears frozen and the task does not start.
+ */
+function afterNextPaint(fn: () => void) {
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    fn();
+    return;
+  }
+  window.requestAnimationFrame(() => window.requestAnimationFrame(fn));
+}
+
 interface TaskContextType {
   tasks: Task[];
   activeTask: Task | null;
@@ -441,7 +455,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }));
         setActiveTaskId(finalPick.id);
         setIsRolling(false);
-        soundManager.playLandSound();
+        afterNextPaint(() => soundManager.playLandSound());
 
         // Auto-start Pomodoro timer for the selected task
         const mins = finalPick.estimatedMinutes || 25;
@@ -474,7 +488,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return t;
     }));
     setActiveTaskId(taskId);
-    soundManager.playLandSound();
+    // Defer the audio until the task card is on screen, so WebKitGTK resuming
+    // the audio device cannot delay the start of the task.
+    afterNextPaint(() => soundManager.playLandSound());
 
     // Auto-start Pomodoro timer for this task
     const targetTask = tasks.find(t => t.id === taskId);
@@ -554,12 +570,19 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     pushHistory(`Completed "${activeTask.title}"`);
 
-    soundManager.playCompletionCelebration();
-    confetti({
-      particleCount: 80,
-      spread: 70,
-      origin: { y: 0.6 },
-      colors: ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#3b82f6']
+    // Celebrate only once the completed task has visibly left the screen.
+    // Spinning up the audio device and the full-window confetti canvas on
+    // WebKitGTK can block long enough that an inline call makes the button
+    // appear to hang before the task actually disappears.
+    afterNextPaint(() => {
+      soundManager.playCompletionCelebration();
+      confetti({
+        particleCount: 35,
+        spread: 70,
+        ticks: 90,
+        origin: { y: 0.6 },
+        colors: ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#3b82f6']
+      });
     });
 
     setTasks(prev => {

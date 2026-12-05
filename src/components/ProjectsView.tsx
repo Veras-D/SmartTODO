@@ -981,7 +981,7 @@ const DURATION_OPTIONS: SelectOption[] = [
                         )}
                         {isInProgress && (
                           <span className="text-[10px] font-bold text-indigo-400 flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
                             Active in Focus
                           </span>
                         )}

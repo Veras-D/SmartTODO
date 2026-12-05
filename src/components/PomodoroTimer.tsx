@@ -52,7 +52,10 @@ export const PomodoroTimer: React.FC = () => {
             {timerMode === 'focus' ? 'Focus Pomodoro' : 'Short Break'}
           </span>
           {timerIsRunning && (
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping ml-1" />
+            // Static dot on purpose: an infinite ping animation forces WebKitGTK
+            // to composite a new frame continuously. With the DMA-BUF renderer
+            // disabled that alone keeps the UI process busy and makes clicks lag.
+            <span className="w-2 h-2 rounded-full bg-emerald-400 ml-1" />
           )}
         </div>
 
@@ -75,7 +78,7 @@ export const PomodoroTimer: React.FC = () => {
 
           {/* Finished Celebration Banner */}
           {timerIsFinished && (
-            <div className="mt-2 mb-1 px-3 py-1 rounded-xl bg-indigo-950/60 border border-indigo-500/40 text-indigo-200 text-xs font-medium flex items-center gap-1.5 animate-bounce">
+            <div className="mt-2 mb-1 px-3 py-1 rounded-xl bg-indigo-950/60 border border-indigo-500/40 text-indigo-200 text-xs font-medium flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
               <span>Great job! Take a quick 5m break or finish your task.</span>
             </div>
@@ -84,7 +87,7 @@ export const PomodoroTimer: React.FC = () => {
           {/* Visual Progress Bar */}
           <div className="w-full bg-slate-800/80 rounded-full h-1.5 my-3 overflow-hidden">
             <div 
-              className={`h-1.5 rounded-full transition-all duration-300 ${
+              className={`h-1.5 rounded-full ${
                 timerMode === 'focus' ? 'bg-indigo-500' : 'bg-emerald-500'
               }`}
               style={{ width: `${progressPercent}%` }}

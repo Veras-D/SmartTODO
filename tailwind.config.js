@@ -7,6 +7,14 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      fontFamily: {
+        // Single-family stacks on purpose: WebKitGTK instantiates every family
+        // in a font stack when it builds a font description. Long stacks (with
+        // ui-sans-serif + emoji fallbacks) made the first layout of a new view
+        // cost ~300ms on this machine. Emoji still fall back via the system.
+        sans: ['system-ui'],
+        mono: ['monospace'],
+      },
       colors: {
         slate: {
           750: '#243247',

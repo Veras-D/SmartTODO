@@ -29,6 +29,85 @@ function afterNextPaint(fn: () => void) {
   window.requestAnimationFrame(() => window.requestAnimationFrame(fn));
 }
 
+const CONFETTI_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#3b82f6'];
+const CELEBRATION_MS = 900;
+const CELEBRATION_FADE_MS = 200;
+let celebrationCanvas: HTMLCanvasElement | null = null;
+let celebrationTimer: number | null = null;
+let celebrationFadeTimer: number | null = null;
+
+/**
+ * Short dopamine burst when a task is completed.
+ *
+ * canvas-confetti's default instance spins up a dedicated Web Worker (a second
+ * JS isolate) and keeps a full-window canvas layer alive for ~2.5s. With
+ * WebKitGTK's DMABUF renderer disabled the compositor blends that layer in
+ * software, so the whole app drops to ~20fps right after every completion —
+ * precisely when the user clicks the next task. On memory-constrained
+ * machines the extra isolate plus the full-resolution layer can also force
+ * reclaim and stall for seconds.
+ *
+ * So we draw at CSS-pixel scale on an explicit canvas, skip the worker, and
+ * tear the layer down after a fixed wall-clock time instead of after a fixed
+ * number of animation ticks (tick-based limits make the burst last *longer*
+ * whenever the frame rate drops).
+ */
+function playCelebration() {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+  if (!celebrationCanvas) {
+    celebrationCanvas = document.createElement('canvas');
+    celebrationCanvas.setAttribute('aria-hidden', 'true');
+    celebrationCanvas.style.cssText =
+      'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50';
+  }
+
+  const canvas = celebrationCanvas;
+  const width = Math.max(1, Math.round(window.innerWidth));
+  const height = Math.max(1, Math.round(window.innerHeight));
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  canvas.style.transition = 'none';
+  canvas.style.opacity = '1';
+  if (!canvas.isConnected) document.body.appendChild(canvas);
+
+  const burst = confetti.create(canvas, { resize: false, useWorker: false });
+
+  const teardown = () => {
+    celebrationTimer = null;
+    celebrationFadeTimer = null;
+    burst.reset();
+    // Frees the backing store immediately instead of waiting for GC.
+    canvas.width = 0;
+    canvas.height = 0;
+    canvas.remove();
+  };
+
+  if (celebrationTimer !== null) window.clearTimeout(celebrationTimer);
+  if (celebrationFadeTimer !== null) window.clearTimeout(celebrationFadeTimer);
+
+  celebrationFadeTimer = window.setTimeout(() => {
+    canvas.style.transition = `opacity ${CELEBRATION_FADE_MS}ms linear`;
+    canvas.style.opacity = '0';
+  }, CELEBRATION_MS - CELEBRATION_FADE_MS);
+
+  celebrationTimer = window.setTimeout(teardown, CELEBRATION_MS);
+
+  try {
+    // Long tick budget: the wall-clock teardown above bounds the cost, and the
+    // per-particle fade stays smooth on slow machines.
+    void burst({
+      particleCount: 35,
+      spread: 70,
+      ticks: 200,
+      origin: { y: 0.6 },
+      colors: CONFETTI_COLORS
+    });
+  } catch {
+    teardown();
+  }
+}
+
 interface TaskContextType {
   tasks: Task[];
   activeTask: Task | null;
@@ -576,13 +655,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // appear to hang before the task actually disappears.
     afterNextPaint(() => {
       soundManager.playCompletionCelebration();
-      confetti({
-        particleCount: 35,
-        spread: 70,
-        ticks: 90,
-        origin: { y: 0.6 },
-        colors: ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#3b82f6']
-      });
+      playCelebration();
     });
 
     setTasks(prev => {

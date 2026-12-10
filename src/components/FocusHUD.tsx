@@ -108,19 +108,41 @@ export const FocusHUD: React.FC<FocusHUDProps> = ({ onOpenTasksTab, isVisible = 
     resetNotesHistory(notes);
   }, [activeTask?.id]);
 
-  // Auto-resize notes textarea as content expands or shrinks
+  // Auto-resize notes textarea as content expands or shrinks.
+  //
+  // Reading `scrollHeight` immediately after a task swap forces a synchronous
+  // layout of the whole card. On WebKitGTK that measured ~140ms and was the
+  // bulk of the lag when clicking Resume from the paused shelf. Defer the
+  // measurement until after the click's frame has painted, so the visible
+  // button/timer response is never blocked by it.
   useEffect(() => {
     const el = noteTextareaRef.current;
     if (!el) return;
-    const resize = () => {
-      el.style.height = 'auto';
+    let frame = 0;
+    let timer = 0;
+    const apply = () => {
+      const node = noteTextareaRef.current;
+      if (!node) return;
+      node.style.height = 'auto';
       // Account for borders and subpixel wrapping so content fits fully without scrolling
       const borderBuffer = 6;
-      el.style.height = `${Math.max(el.scrollHeight + borderBuffer, 56)}px`;
+      node.style.height = `${Math.max(node.scrollHeight + borderBuffer, 56)}px`;
     };
-    resize();
-    window.addEventListener('resize', resize);
-    return () => window.removeEventListener('resize', resize);
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      // rAF runs before paint; the nested timeout fires after it.
+      frame = requestAnimationFrame(() => {
+        timer = window.setTimeout(apply, 0);
+      });
+    };
+    schedule();
+    window.addEventListener('resize', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', schedule);
+    };
   }, [taskNotes, activeTask?.id]);
 
   // Debounced auto-save notes to the task
